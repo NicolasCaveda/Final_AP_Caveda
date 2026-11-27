@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nowcasting de alquileres en CABA</title>
+<style>
+:root{
+  --surface:#fcfcfb; --surface-2:#f3f2ee; --grid:#e4e3de; --axis:#c9c8c2;
+  --ink:#0b0b0b; --ink-2:#52514e; --ink-3:#85847e;
+  --navy:#0b2a55; --navy-2:#163d73;
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4; --s6:#008300; --s7:#6250d6;
+  --muted:#b9b8b1; --wash:rgba(42,120,214,.10);
+  --good:#1baf7a; --bad:#e34948;
+  --font: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#1d1d1b;font-family:var(--font);color:var(--ink);overflow:hidden}
+#stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform-origin:center center}
+.slide{position:absolute;inset:0;background:var(--surface);padding:44px 60px 40px;display:none;flex-direction:column;overflow:hidden}
+.slide.on{display:flex}
+.slide h2{font-size:34px;line-height:1.15;margin:0 0 6px;color:var(--navy);font-weight:650;letter-spacing:-.01em}
+.slide .kicker{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--s1);font-weight:650;margin-bottom:8px}
+.slide .lead{font-size:18px;color:var(--ink-2);margin:0 0 18px;max-width:1080px;line-height:1.4}
+.slide p,.slide li{font-size:17px;line-height:1.45}
+.foot{position:absolute;left:60px;right:60px;bottom:14px;display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink-3)}
+.row{display:flex;gap:28px;flex:1;min-height:0}
+.col{display:flex;flex-direction:column;min-width:0}
+.card{background:var(--surface-2);border-radius:12px;padding:16px 18px}
+.card h3{margin:0 0 6px;font-size:15px;color:var(--navy)}
+.card p{margin:0;font-size:14.5px;color:var(--ink-2);line-height:1.4}
+.big{font-size:44px;font-weight:650;color:var(--navy);line-height:1;letter-spacing:-.02em}
+.tiles{display:flex;gap:14px}
+.tile{flex:1;background:var(--surface-2);border-radius:12px;padding:14px 16px}
+.tile .lab{font-size:13px;color:var(--ink-2)}
+.tile .val{font-size:32px;font-weight:650;color:var(--ink);margin-top:2px}
+.tile .sub{font-size:12.5px;color:var(--ink-3);margin-top:2px}
+.callout{border-left:3px solid var(--s1);padding:6px 0 6px 14px;font-size:16px;color:var(--ink);line-height:1.4}
+.callout b{color:var(--navy)}
+.chart{display:block;overflow:visible;font-family:var(--font)}
+.chart text{fill:var(--ink-2);font-size:12px}
+.chart .ax{fill:var(--ink-3);font-size:11.5px}
+.chart .ttl{fill:var(--ink-2);font-size:12px;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--ink-2);margin:2px 0 6px}
+.legend span{display:inline-flex;align-items:center;gap:6px;cursor:default}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px}
+.legend i.dot{width:10px;height:10px;border-radius:50%}
+.legend .off{opacity:.35}
+.legend.toggle span{cursor:pointer}
+.seg{align-self:flex-start;display:inline-flex;background:var(--surface-2);border-radius:999px;padding:3px;gap:2px;margin-bottom:8px}
+.seg button{border:0;background:transparent;font:inherit;font-size:13px;color:var(--ink-2);padding:5px 12px;border-radius:999px;cursor:pointer}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12);font-weight:600}
+#tip{position:fixed;display:none;pointer-events:none;z-index:50;background:#fff;color:var(--ink);border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.35;box-shadow:0 4px 18px rgba(0,0,0,.18);max-width:300px;font-family:var(--font)}
+#tip .t{font-weight:650;margin-bottom:2px}
+#tip .k{color:var(--ink-2)}
+#tip i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+/* portada */
+.cover{background:linear-gradient(135deg,#0b2a55 0%,#123f7a 60%,#1c5cab 100%);color:#fff;justify-content:center}
+.cover h1{font-size:54px;line-height:1.08;margin:0 0 18px;font-weight:650;letter-spacing:-.02em;max-width:1000px}
+.cover .q{font-size:22px;opacity:.9;max-width:860px;line-height:1.4}
+.cover .meta{position:absolute;left:60px;bottom:44px;font-size:15px;opacity:.8}
+.cover .kicker{color:#9ec5f4}
+.section{background:var(--navy);color:#fff;justify-content:center}
+.section h2{color:#fff;font-size:44px}
+.section .lead{color:#cde2fb}
+/* nav */
+#bar{position:fixed;left:0;bottom:0;height:3px;background:var(--s1);transition:width .25s}
+#nav{position:fixed;right:14px;top:10px;opacity:.3;transition:opacity .2s;color:#9b9a95;font:12px var(--font);user-select:none}
+#nav:hover{opacity:1}
+#nav button{background:transparent;border:1px solid #444;color:#ccc;border-radius:6px;padding:3px 9px;cursor:pointer;margin-left:4px}
+#notes{position:fixed;left:0;right:0;bottom:0;max-height:38vh;overflow:auto;background:#111;color:#eee;font:15px/1.5 var(--font);padding:14px 22px 30px;display:none;z-index:40;border-top:2px solid var(--s1)}
+#notes .h{display:flex;justify-content:space-between;color:#9ec5f4;font-size:13px;margin-bottom:6px}
+#index{position:fixed;inset:0;background:rgba(10,10,10,.92);display:none;z-index:60;overflow:auto;padding:40px;color:#eee;font:15px var(--font)}
+#index ol{columns:2;max-width:1000px;margin:0 auto}
+#index li{padding:4px 0;cursor:pointer}
+#index li:hover{color:#9ec5f4}
+/* específicos */
+.timeline-q{display:flex;gap:16px;margin-top:6px}
+.timeline-q .card{flex:1}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#e6effb;color:var(--navy-2);margin-right:6px;font-weight:600}
+.tag.no{background:#fbe9e2;color:#9a3a14}
+.steps-note{min-height:96px}
+.grave li{margin-bottom:6px;font-size:15px}
+.grave b{color:var(--navy)}
+table.t{border-collapse:collapse;font-size:13.5px;width:100%}
+table.t th{text-align:left;color:var(--ink-2);font-weight:600;border-bottom:1px solid var(--axis);padding:5px 8px}
+table.t td{border-bottom:1px solid var(--grid);padding:5px 8px}
+table.t td.n{text-align:right;font-variant-numeric:tabular-nums}
+table.t tr.hl td{background:#e6effb;font-weight:600}
+.form label{display:block;font-size:13px;color:var(--ink-2);margin:10px 0 4px}
+.form select,.form input[type=range]{width:100%;font:inherit;font-size:15px}
+.form select{padding:6px 8px;border-radius:8px;border:1px solid var(--axis);background:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips label{display:inline-flex;align-items:center;gap:5px;margin:0;font-size:13.5px;background:var(--surface-2);padding:4px 10px;border-radius:999px;cursor:pointer;color:var(--ink)}
+.chips input{margin:0}
+.price{font-size:60px;font-weight:650;color:var(--navy);letter-spacing:-.02em;line-height:1}
+.concl{display:grid;grid-template-columns:1fr 1fr;gap:14px 22px}
+.concl .card{padding:20px 22px}
+.concl .card h3{font-size:19px;margin-bottom:8px}
+.concl .card p{font-size:16px;line-height:1.45}
+.q-open{margin-top:14px;background:var(--navy);color:#fff;border-radius:12px;padding:14px 18px}
+.q-open b{color:#9ec5f4}
+.q-open p{margin:6px 0;font-size:17px;line-height:1.45;color:#e8eefb}
+.q-open{padding:18px 22px}
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- 1 -->
+<section class="slide cover" data-id="portada" data-t="Portada">
+  <div class="kicker">Análisis Predictivo · Examen final · ITBA</div>
+  <h1>¿Cuánto vale hoy este alquiler?</h1>
+  <div class="q">Nowcasting del precio de avisos de departamentos en CABA, 2017–2021: características del inmueble + lo que el mercado acaba de hacer.</div>
+  <div class="meta">Nicolás Caveda · Análisis Predictivo (82.05)</div>
+</section>
+
+<!-- 2 -->
+<section class="slide" data-id="problema" data-t="El problema">
+  <div class="kicker">Caso de negocio</div>
+  <h2>Tasar un alquiler cuando el piso se mueve</h2>
+  <p class="lead">Un portal o una inmobiliaria necesita estimar, en el momento en que se publica un aviso, cuál es el alquiler <b>de mercado</b> de ese departamento. En Argentina 2017–2021 eso es difícil: el mismo departamento "vale" distinto cada mes.</p>
+  <div class="row">
+    <div class="col" style="flex:1.05;gap:14px">
+      <div class="card"><h3>Quién lo usa y para qué</h3><p>Portales e inmobiliarias: <b>tasación automática</b> al cargar el aviso, <b>alerta</b> de avisos fuera de mercado y <b>monitoreo</b> de precios por barrio. Inquilinos: saber si un precio es razonable.</p></div>
+      <div class="card"><h3>Qué se predice</h3><p><b>Alquiler mensual</b> del aviso, en pesos constantes de abril 2021 (se modela su logaritmo). Unidad: un aviso de departamento en CABA.</p></div>
+      <div class="card"><h3>Por qué no alcanza con m² × barrio</h3><p>Entre 2018 y 2021 hubo devaluación, cepo y brecha, pandemia y una ley nueva. El precio real por m² se movió <b>±25%</b>: un tasador "estático" queda sistemáticamente atrasado o adelantado.</p></div>
+    </div>
+    <div class="col" style="flex:1">
+      <div class="legend"><span>Precio real por m² en CABA (mediana mensual, pesos de abr-2021)</span></div>
+      <div id="ch-problema"></div>
+      <div class="callout" style="margin-top:8px">La pregunta no es sólo <b>qué</b> departamento es, sino <b>cuándo</b> se publica.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slide" data-id="situacion" data-t="Situación de análisis">
+  <div class="kicker">Planteo</div>
+  <h2>Nowcasting: tasar con lo que se sabe el día de la publicación</h2>
+  <p class="lead">Cada aviso se tasa con sus características y con la información disponible <b>hasta el mes anterior</b>. Nada del futuro entra en las variables.</p>
+  <div id="ch-info" style="height:250px"></div>
+  <div class="timeline-q">
+    <div class="card"><h3>Pregunta de análisis</h3><p>¿Cuánto mejora la tasación si, además de las características del inmueble, el modelo sabe <b>qué pasó en el mercado</b> en los meses previos?</p></div>
+    <div class="card"><h3>Hipótesis</h3><p>Un modelo sin contexto no se equivoca al azar: <b>se equivoca con sesgo</b> cuando cambia el nivel de precios. El contexto reciente debería corregir ese sesgo.</p></div>
+    <div class="card"><h3>Qué no es</h3><p><b>Forecasting</b>: pronosticar el nivel del mercado a 3 o 6 meses. Se probó aparte (anexo) y resultó mucho más frágil.</p></div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="slide" data-id="dataset" data-t="Dataset">
+  <div class="kicker">Dataset</div>
+  <h2>Dos fuentes de avisos que empalman sin saltos, más datos macro</h2>
+  <div class="row" style="margin-top:8px">
+    <div class="col" style="flex:1;gap:12px">
+      <table class="t">
+        <tr><th>Fuente</th><th>Período</th><th>Contenido</th></tr>
+        <tr><td><b>Zenodo</b> (Rosanovich, CC BY)</td><td>nov-17 → dic-19</td><td>Avisos con precio, ubicación, superficie y descripción</td></tr>
+        <tr><td><b>Properati</b> (Kaggle, 2 dumps)</td><td>ene-20 → abr-21</td><td>Avisos de Argentina, filtrados a CABA</td></tr>
+        <tr><td><b>Bluelytics</b> (API)</td><td>diario</td><td>Dólar oficial y blue</td></tr>
+        <tr><td><b>INDEC</b> (datos.gob.ar)</td><td>mensual</td><td>IPC nacional para deflactar</td></tr>
+      </table>
+      <div class="tiles" style="margin-top:6px">
+        <div class="tile"><div class="lab">Avisos limpios</div><div class="val" id="v-final">–</div><div class="sub">departamentos en alquiler</div></div>
+        <div class="tile"><div class="lab">Barrios oficiales</div><div class="val">48</div><div class="sub">15 comunas</div></div>
+        <div class="tile"><div class="lab">Meses</div><div class="val">42</div><div class="sub">nov-2017 a abr-2021</div></div>
+      </div>
+      <div class="card"><h3>Transformaciones clave</h3><p>Barrios comerciales → 48 oficiales · USD al oficial del día · deflactado por IPC · amenities, superficie y ambientes <b>extraídos del texto</b> del aviso (14 variables nuevas).</p></div>
+    </div>
+    <div class="col" style="flex:1">
+      <div class="legend"><span>Embudo de limpieza: avisos descartados en cada paso (pasá el mouse)</span></div>
+      <div id="ch-embudo"></div>
+      <div class="callout" style="margin-top:8px">El mayor descarte son <b>re-publicaciones idénticas</b> del mismo aviso (37.605): sin quitarlas, el modelo memoriza.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 -->
+<section class="slide" data-id="eda-tiempo" data-t="EDA: el mercado se mueve">
+  <div class="kicker">EDA · dinámica</div>
+  <h2>En términos reales, el alquiler cayó 25% y después rebotó</h2>
+  <div class="seg" id="seg-tiempo"><button data-k="m2" class="on">$/m² real</button><button data-k="n">Oferta (avisos/mes)</button><button data-k="usd">% publicado en USD</button><button data-k="infl12">Inflación interanual</button><button data-k="amb">Índice por ambientes</button></div>
+  <div class="row">
+    <div class="col" style="flex:2.2"><div id="ch-tiempo"></div></div>
+    <div class="col" style="flex:1;gap:12px;justify-content:center" id="txt-tiempo"></div>
+  </div>
+</section>
+
+<!-- 6 -->
+<section class="slide" data-id="eda-ubicacion" data-t="EDA: ubicación">
+  <div class="kicker">EDA · qué determina el precio (1)</div>
+  <h2>Ubicación: el m² en Puerto Madero cuesta casi 3 veces lo que en La Boca</h2>
+  <div class="row">
+    <div class="col" style="flex:1">
+      <div class="legend" id="lg-mapa"></div>
+      <div id="ch-mapa"></div>
+    </div>
+    <div class="col" style="flex:1.1">
+      <div class="legend"><span>Mediana de $/m² real por barrio, 2020–2021 (barrios con ≥100 avisos)</span></div>
+      <div id="ch-barrios"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 -->
+<section class="slide" data-id="eda-inmueble" data-t="EDA: el inmueble">
+  <div class="kicker">EDA · qué determina el precio (2)</div>
+  <h2>Superficie primero; los amenities "de categoría" suman hasta 40%</h2>
+  <div class="row">
+    <div class="col" style="flex:1">
+      <div class="legend"><span><i class="dot" style="background:var(--s1)"></i>Publicado en pesos</span><span><i class="dot" style="background:var(--s2)"></i>Publicado en USD</span></div>
+      <div id="ch-sup"></div>
+      <div class="callout" style="margin-top:6px">Correlación de rango superficie–precio: <b id="v-rho">–</b>. Los avisos en USD se ubican <b>arriba</b> de la nube: un segmento aparte.</div>
+    </div>
+    <div class="col" style="flex:1">
+      <div class="legend"><span>Prima de $/m² con vs. sin el amenity, a igual número de ambientes (avisos en pesos)</span></div>
+      <div id="ch-amen"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 8 -->
+<section class="slide" data-id="eda-conducta" data-t="EDA: cambio de conducta">
+  <div class="kicker">EDA · el hallazgo</div>
+  <h2>Con la ley, los propietarios dejaron de "congelar" el precio</h2>
+  <p class="lead">El <b id="v-share">15%</b> de los avisos son un inmueble que ya se había publicado. Comparando con su publicación anterior se ve cómo fija el precio el propietario.</p>
+  <div class="row">
+    <div class="col" style="flex:2"><div class="legend"><span>Cambio real mediano del precio al re-publicar (vs. la publicación anterior del mismo inmueble, ≤12 meses)</span></div><div id="ch-repub"></div></div>
+    <div class="col" style="flex:1;gap:12px;justify-content:center">
+      <div class="card"><h3>Antes de jul-2020</h3><p>Al re-publicar, el precio real caía <b>6–11%</b>: el nominal quedaba casi igual mientras corría la inflación.</p></div>
+      <div class="card"><h3>Desde la ley</h3><p>El cambio real deja de ser negativo y ronda <b>0%</b> (entre −4% y +6%): se re-publica <b>indexado</b> por inflación.</p></div>
+      <div class="callout">Ojo: coincide con la reapertura post-ASPO. Es un cambio de conducta, no una prueba de causalidad.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 9 -->
+<section class="slide" data-id="eda-trampas" data-t="EDA: trampas">
+  <div class="kicker">EDA · lo que obliga a decidir</div>
+  <h2>Dos trampas que el EDA dejó a la vista</h2>
+  <div class="row">
+    <div class="col" style="flex:1.25">
+      <div class="legend"><span>Cuántas veces más caro es el m² de un aviso en USD que uno en pesos (mediana mensual)</span></div>
+      <div id="ch-usd"></div>
+      <div class="callout" style="margin-top:6px"><b>Trampa 1 · USD.</b> La prima pasa de ~1,8× a 2,7× con las devaluaciones de 2018–19 y vuelve a ~2× cuando se abre la brecha en 2020: el propietario piensa en "dólar de mercado", la conversión usa el oficial.</div>
+    </div>
+    <div class="col" style="flex:1;gap:12px">
+      <div class="card"><h3>Trampa 2 · variables que delatan la fuente</h3><p>Baños, dormitorios, antigüedad y expensas existen casi sólo en una de las dos fuentes. Usarlas le permitiría al modelo <b>reconocer el período</b> en vez de aprender el efecto.</p></div>
+      <div class="card"><h3>Decisión</h3><p>Se descartan. La superficie faltante se imputa y se marca con <code>sup_faltante</code>; ambientes y superficie se completan desde el texto.</p></div>
+      <div class="card"><h3>El nivel en las 3 particiones es parecido</h3><p>≈ $735–770/m² en train, validación y test. El desafío no es un cambio de nivel global, sino <b>seguir la dinámica</b> dentro de cada período.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 10 -->
+<section class="slide" data-id="evaluacion" data-t="Evaluación">
+  <div class="kicker">Evaluación</div>
+  <h2>Validar como se usaría: siempre hacia adelante en el tiempo</h2>
+  <div id="ch-folds" style="height:300px"></div>
+  <div class="row" style="flex:0 0 auto;margin-top:6px">
+    <div class="card" style="flex:1"><h3>Partición temporal</h3><p>Train feb-18 → ago-20 · validación sep → dic-20 · <b>test ene → abr-21</b>, que no se tocó hasta el final. El modelo final se entrena con train + validación.</p></div>
+    <div class="card" style="flex:1"><h3>Backtesting en 5 ventanas</h3><p>Origen móvil con entrenamiento expansivo. Una sola ventana engañaba: sep-dic 2020 tenía el mismo nivel que el promedio de entrenamiento.</p></div>
+    <div class="card" style="flex:1"><h3>Métrica: MdAPE</h3><p>Error % mediano: "la mitad de los avisos se tasa con error menor a X%". Además MAPE, % dentro de ±20% y <b>sesgo</b>.</p></div>
+  </div>
+</section>
+
+<!-- 11 -->
+<section class="slide" data-id="baseline" data-t="Baseline">
+  <div class="kicker">Baseline</div>
+  <h2>Sin contexto, el modelo no se equivoca al azar: se atrasa</h2>
+  <div class="row">
+    <div class="col" style="flex:1;gap:12px">
+      <div class="tiles">
+        <div class="tile"><div class="lab">Heurística: $/m² del barrio (3 meses) × m²</div><div class="val">17,8%</div><div class="sub">MdAPE backtesting</div></div>
+      </div>
+      <div class="tiles">
+        <div class="tile"><div class="lab">LightGBM sólo estructural</div><div class="val">15,8%</div><div class="sub">superficie, ambientes, barrio, amenities</div></div>
+      </div>
+      <div class="callout">El modelo estructural aprende "el precio promedio de 2018–19". Cuando el mercado cae, <b>sobreestima 11–12%</b> durante un año entero.</div>
+    </div>
+    <div class="col" style="flex:1.6">
+      <div class="legend" id="lg-sesgo"></div>
+      <div id="ch-sesgo"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 12 -->
+<section class="slide" data-id="recorrido" data-t="Evolución de modelos">
+  <div class="kicker">Selección de modelos · el recorrido</div>
+  <h2>De 17,8% a 11,95% de error mediano, paso a paso</h2>
+  <div class="row">
+    <div class="col" style="flex:1.6"><div class="legend"><span>MdAPE promedio en 5 ventanas de backtesting · hacé click en cada paso</span></div><div id="ch-recorrido"></div></div>
+    <div class="col" style="flex:1;justify-content:center"><div class="card steps-note" id="nota-recorrido"></div></div>
+  </div>
+</section>
+
+<!-- 13 -->
+<section class="slide" data-id="descartes" data-t="Lo que no quedó">
+  <div class="kicker">Selección de modelos · lo que se probó y no quedó</div>
+  <h2>Casi todo lo "intuitivo" no sumó</h2>
+  <div class="seg" id="seg-desc"><button data-k="fam" class="on">Familias de modelos</button><button data-k="abl">Ablaciones</button><button data-k="ideas">Ideas sobre el modelo final</button></div>
+  <div class="row">
+    <div class="col" style="flex:1.7"><div class="legend toggle" id="lg-desc"></div><div id="ch-desc"></div></div>
+    <div class="col" style="flex:1;justify-content:center" id="txt-desc"></div>
+  </div>
+</section>
+
+<!-- 14 -->
+<section class="slide" data-id="final" data-t="Modelo final">
+  <div class="kicker">Modelo final</div>
+  <h2>LightGBM con 38 variables, entrenado con feb-18 → dic-20</h2>
+  <div class="tiles" style="margin-bottom:14px">
+    <div class="tile"><div class="lab">MdAPE en test</div><div class="val">13,1%</div><div class="sub">ene–abr 2021 · 9.934 avisos</div></div>
+    <div class="tile"><div class="lab">Dentro de ±20%</div><div class="val">69%</div><div class="sub">39% dentro de ±10%</div></div>
+    <div class="tile"><div class="lab">MAPE</div><div class="val">17,5%</div><div class="sub">heurística: 25,6%</div></div>
+    <div class="tile"><div class="lab">Sesgo</div><div class="val">+1,4%</div><div class="sub">heurística: −1,4%</div></div>
+  </div>
+  <div class="row">
+    <div class="col" style="flex:1">
+      <div class="legend"><span>Las 38 variables, por grupo · importancia por ganancia (%)</span></div>
+      <div id="ch-grupos"></div>
+      <div class="callout" style="margin-top:6px">La ganancia dice cuánto <b>separa</b> cada variable, no cuánto mejora fuera de muestra: el mercado rezagado pesa 5%, pero sin él el sesgo se duplica.</div>
+    </div>
+    <div class="col" style="flex:1">
+      <div class="legend"><span>Predicho vs. real en test (muestra de 2.500 avisos, escala log)</span></div>
+      <div id="ch-scatter"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 15 -->
+<section class="slide" data-id="errores" data-t="Cómo se equivoca">
+  <div class="kicker">Modelo final · lectura del test</div>
+  <h2>Dónde acierta y dónde no</h2>
+  <div class="seg" id="seg-err"><button data-k="amb" class="on">Ambientes</button><button data-k="moneda_pub">Moneda</button><button data-k="inmueble">Nuevo vs. re-publicado</button><button data-k="mes">Mes</button><button data-k="comuna">Comuna</button></div>
+  <div class="row">
+    <div class="col" style="flex:1.2"><div class="legend"><span>MdAPE en test por segmento · el tooltip muestra el sesgo</span></div><div id="ch-seg"></div></div>
+    <div class="col" style="flex:1"><div class="legend"><span>Distribución del error % (predicho / real − 1)</span></div><div id="ch-hist"></div><div class="callout" id="txt-err" style="margin-top:8px"></div></div>
+  </div>
+</section>
+
+<!-- 16 -->
+<section class="slide" data-id="honesto" data-t="Lectura honesta del test">
+  <div class="kicker">Modelo final · lectura honesta</div>
+  <h2>En 2021 el modelo sin contexto casi empata. ¿Entonces?</h2>
+  <div class="row">
+    <div class="col" style="flex:1.2"><div class="legend"><span>MdAPE en test (ene–abr 2021) · el tooltip muestra el sesgo</span></div><div id="ch-test-base"></div></div>
+    <div class="col" style="flex:1;gap:12px;justify-content:center">
+      <div class="card"><h3>Por qué casi empata</h3><p>Ene–abr 2021 tuvo un nivel de precios parecido al promedio de entrenamiento: justo el escenario donde "no mirar el contexto" no cuesta nada.</p></div>
+      <div class="card"><h3>Dónde está el valor</h3><p>En las ventanas en que el mercado cambió de nivel, las variables temporales bajan el error <b>3 pp</b> y el sesgo de <b>8% a 2%</b>. Es un seguro: no se sabe cuándo viene el próximo quiebre.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 17 -->
+<section class="slide" data-id="tasador" data-t="Tasador demo">
+  <div class="kicker">Demo</div>
+  <h2>Probalo: ¿cuánto pedirías?</h2>
+  <div class="row" style="margin-top:6px">
+    <div class="col form" style="flex:1">
+      <label>Barrio</label><select id="t-barrio"></select>
+      <label>Superficie: <b id="t-sup-v">50</b> m²</label><input id="t-sup" type="range" min="20" max="200" step="1" value="50">
+      <label>Ambientes</label><div class="seg" id="t-amb"><button data-k="1">1</button><button data-k="2" class="on">2</button><button data-k="3">3</button><button data-k="4">4</button><button data-k="5">5+</button></div>
+      <label>Moneda del aviso</label><div class="seg" id="t-mon"><button data-k="0" class="on">Pesos</button><button data-k="1">Dólares</button></div>
+      <label>Amenities</label><div class="chips" id="t-amen"></div>
+    </div>
+    <div class="col" style="flex:1;gap:14px;justify-content:center">
+      <div class="card" style="padding:22px">
+        <div class="lab" style="color:var(--ink-2);font-size:14px">Alquiler estimado (pesos de abril 2021)</div>
+        <div class="price" id="t-precio">–</div>
+        <div style="margin-top:8px;color:var(--ink-2);font-size:15px" id="t-rango"></div>
+        <div style="margin-top:4px;color:var(--ink-3);font-size:13px" id="t-m2"></div>
+      </div>
+      <p style="font-size:13px;color:var(--ink-3);margin:0" id="t-nota"></p>
+    </div>
+  </div>
+</section>
+
+<!-- 18 -->
+<section class="slide" data-id="limitaciones" data-t="Limitaciones">
+  <div class="kicker">Limitaciones y mejoras</div>
+  <h2>Lo que este modelo no puede decir</h2>
+  <div class="concl" style="margin-top:10px">
+    <div class="card"><h3>Avisos en USD: +12% de sesgo en test</h3><p>MdAPE 20,9% vs. 12,5% en pesos. La brecha bajó en 2021 y el modelo final no usa variables cambiarias. Mejora: un modelo aparte o features cambiarias sólo para ese segmento.</p></div>
+    <div class="card"><h3>Precio publicado ≠ precio de cierre</h3><p>Los avisos muestran lo que pide el propietario, sin expensas. El "valor de mercado" que se estima es el de oferta.</p></div>
+    <div class="card"><h3>Ley y pandemia, confundidas</h3><p>La ley entra en vigor con la reapertura post-ASPO: el modelo usa ambas señales, pero no permite atribuir causalidad.</p></div>
+    <div class="card"><h3>Termina en abril de 2021</h3><p>No cubre la reforma de 2023 ni el DNU 70/2023. Para producción: scrapear avisos actuales y re-entrenar mensualmente.</p></div>
+    <div class="card"><h3>Departamentos grandes</h3><p>4+ ambientes: 19,4% de error. Pocos casos y más heterogéneos; faltan variables de calidad (fotos, piso, vista).</p></div>
+    <div class="card"><h3>Más contexto espacial</h3><p>Distancia a subte, parques y polos de servicios (datos abiertos GCBA), embeddings del texto del aviso.</p></div>
+  </div>
+</section>
+
+<!-- 19 -->
+<section class="slide" data-id="conclusiones" data-t="Conclusiones">
+  <div class="kicker">Conclusiones</div>
+  <h2>El mercado ya hizo la cuenta</h2>
+  <div class="concl" style="margin-top:8px">
+    <div class="card"><h3>1 · El precio de ayer ya contiene la inflación</h3><p>Sumar inflación, dólar o "atraso" no mejora: las medianas recientes del barrio ya reaccionaron a esa macro. Agregar la macro directamente <b>empeora</b>.</p></div>
+    <div class="card"><h3>2 · Sin contexto, el error tiene dirección</h3><p>El modelo estructural sobreestimó 11–12% durante todo 2019. Con el mercado del mes anterior, el error baja de 15,8% a 12% y el sesgo casi desaparece.</p></div>
+    <div class="card"><h3>3 · La ley se vio antes en la conducta que en el precio</h3><p>Re-publicar dejó de implicar una pérdida real de 6–11%: los propietarios empezaron a indexar.</p></div>
+    <div class="card"><h3>4 · Validar en una sola ventana miente</h3><p>Una ventana tranquila hacía parecer inútil el contexto; cinco ventanas cambiaron la decisión. El test 2021 lo confirma: el valor aparece en los quiebres.</p></div>
+  </div>
+  <div class="q-open">
+    <p><b>Para pensar.</b> Si los portales tasan automáticamente y los propietarios publican cerca de esa tasación, el modelo termina aprendiendo de sus propias predicciones. ¿Cómo se valida un tasador que <b>mueve</b> el mercado que mide?</p>
+    <p>Y después de la derogación de 2023: ¿el mercado volvió a "congelar" precios, o la indexación ya quedó como costumbre?</p>
+  </div>
+</section>
+
+<!-- Anexo -->
+<section class="slide section" data-id="anexo" data-t="Anexo" data-anexo="1">
+  <div class="kicker" style="color:#9ec5f4">Anexo</div>
+  <h2>Para preguntas</h2>
+  <p class="lead">A1 Variables del modelo · A2 Ablaciones por ventana · A3 Tuning · A4 Atraso frente a la inflación · A5 Forecasting · A6 Preguntas probables</p>
+</section>
+
+<section class="slide" data-id="a1" data-t="A1 Variables" data-anexo="1">
+  <div class="kicker">A1 · Variables del modelo final</div>
+  <h2>38 variables en 5 grupos</h2>
+  <table class="t" style="margin-top:8px">
+    <tr><th>Grupo</th><th>Variables</th><th>Detalle</th></tr>
+    <tr><td><b>Estructurales (21)</b></td><td>log_sup, sup_faltante, sup_de_texto, ratio_cubierta, ambientes, publicado_usd, largo_desc_pct, 14 amenities del texto</td><td>Superficie imputada por la mediana de su número de ambientes (train)</td></tr>
+    <tr><td><b>Ubicación (5)</b></td><td>barrio, comuna, lat, lon, latlon_imputada</td><td>Barrios comerciales mapeados a los 48 oficiales</td></tr>
+    <tr><td><b>Mercado rezagado (7)</b></td><td>mkt_m2_l3, mkt_tend_3m, mkt_rel_caba, caba_m2_l3, caba_tend_3m, oferta_share_barrio, oferta_var_caba</td><td>Sólo meses anteriores; si el barrio tiene &lt;15 avisos, se usa la comuna y si no, CABA</td></tr>
+    <tr><td><b>Régimen (2)</b></td><td>ley_vigente, aspo</td><td>Desde 2020-07-01 · 2020-03-20 a 2020-11-08</td></tr>
+    <tr><td><b>Historial (3)</b></td><td>prev_log_precio, prev_dif_mkt, meses_desde_prev</td><td>Publicaciones anteriores del mismo inmueble (≈15% de los avisos)</td></tr>
+  </table>
+  <p style="font-size:14px;color:var(--ink-2)">Descartadas: macro (inflación, dólar, brecha, IPC), mes del año, baños, dormitorios, antigüedad, expensas. Diccionario completo de 84 variables en <code>docs/diccionario_variables.md</code>.</p>
+</section>
+
+<section class="slide" data-id="a2" data-t="A2 Ablaciones por ventana" data-anexo="1">
+  <div class="kicker">A2 · Ablaciones por ventana</div>
+  <h2>MdAPE por ventana de backtesting</h2>
+  <div class="legend toggle" id="lg-a2"></div>
+  <div id="ch-a2"></div>
+</section>
+
+<section class="slide" data-id="a3" data-t="A3 Tuning" data-anexo="1">
+  <div class="kicker">A3 · Tuning con Optuna (40 trials)</div>
+  <h2>El mejor trial gana 0,05 pp con el doble de árboles</h2>
+  <div class="row">
+    <div class="col" style="flex:1.6"><div class="legend"><span><i class="dot" style="background:var(--s1)"></i>Trial</span><span><i class="dot" style="background:var(--s2)"></i>Configuración por defecto (adoptada)</span></div><div id="ch-a3"></div></div>
+    <div class="col" style="flex:1;justify-content:center"><div class="card"><h3>Decisión</h3><p>Rango entre trials: 11,90 a 12,60. La diferencia entre el mejor y el default (11,95) es menor al ruido entre ventanas. Se mantiene el modelo simple: 800 árboles, 63 hojas, lr 0,05, objetivo L2.</p></div></div>
+  </div>
+</section>
+
+<section class="slide" data-id="a4" data-t="A4 Atraso" data-anexo="1">
+  <div class="kicker">A4 · Atraso frente a la inflación</div>
+  <h2>La hipótesis del rezago, probada</h2>
+  <div class="row">
+    <div class="col" style="flex:1.3"><table class="t" id="tb-a4"></table></div>
+    <div class="col" style="flex:1;justify-content:center"><div class="card"><h3>Lectura</h3><p>El rezago existe (r = −0,88 entre el precio real y la inflación interanual), pero ya está en las medianas recientes del barrio. La inflación acumulada baja el sesgo de 1,5% a 1,0% sin mejorar el MdAPE.</p></div></div>
+  </div>
+</section>
+
+<section class="slide" data-id="a5" data-t="A5 Forecasting" data-anexo="1">
+  <div class="kicker">A5 · Extensión: forecasting</div>
+  <h2>Pronosticar funciona con el mercado estable y se rompe con los quiebres</h2>
+  <p class="lead" style="margin-bottom:8px">Nivel del $/m² real de 25 barrios + CABA, pronóstico a 1, 3 y 6 meses. Backtesting con purga de h meses y test ene–abr 2021.</p>
+  <div class="seg" id="seg-fc"><button data-k="antes del ASPO" class="on">Antes del ASPO</button><button data-k="ASPO y después">ASPO y después</button></div>
+  <div class="row">
+    <div class="col" style="flex:1.5"><div class="legend" id="lg-fc"></div><div id="ch-fc"></div></div>
+    <div class="col" style="flex:1;gap:12px;justify-content:center">
+      <div class="card"><h3>Mercado estable (2019)</h3><p>LightGBM le gana al "igual que el último mes" por 18% / 26% / 42% (h = 1 / 3 / 6).</p></div>
+      <div class="card"><h3>Desde el ASPO y en test</h3><p>Los modelos siguen pronosticando la caída de 2018–19 y pierden contra el ingenuo; en test (CABA) pierden en los 3 horizontes.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="slide" data-id="a6" data-t="A6 Preguntas" data-anexo="1">
+  <div class="kicker">A6 · Preguntas probables</div>
+  <h2>Respuestas cortas</h2>
+  <div class="concl" style="gap:10px 18px">
+    <div class="card"><h3>¿Por qué precio real y no nominal?</h3><p>Con 40–50% de inflación anual, el nominal se mueve sólo por la inflación; el real aísla el mercado.</p></div>
+    <div class="card"><h3>¿Por qué log?</h3><p>El precio es muy asimétrico (skew 4,9 → 1,5) y lo que importa es el error relativo.</p></div>
+    <div class="card"><h3>¿Hay leakage?</h3><p>No: el mercado usa meses anteriores, las macro el mes anterior, el historial sólo publicaciones previas, y el test nunca se usó para decidir.</p></div>
+    <div class="card"><h3>¿Por qué no completar faltantes con IDECBA?</h3><p>Son series agregadas por barrio: completar variables del aviso con ellas mezcla niveles y cambia la distribución según la fuente.</p></div>
+    <div class="card"><h3>¿Por qué LightGBM y no CatBoost?</h3><p>Empatan (12,69 vs 12,72), pero LightGBM tarda 1,5 min contra 35 min: importa para re-entrenar todos los meses.</p></div>
+    <div class="card"><h3>¿Cómo funcionaría en producción?</h3><p>Un script mensual descarga avisos, recalcula medianas del barrio, re-entrena y tasa cada aviso nuevo al publicarse.</p></div>
+  </div>
+</section>
+
+</div>
+<div id="tip"></div>
+<div id="bar"></div>
+<div id="nav"><span id="cnt"></span> <button id="prev">◀</button><button id="next">▶</button></div>
+<div id="notes"><div class="h"><span id="notes-t"></span><span id="timer">00:00</span></div><div id="notes-b"></div></div>
+<div id="index"><ol id="index-l"></ol></div>
+
+<script src="datos.js"></script>
+<script src="notas_orador.js" onerror="window.NOTAS=null"></script>
+<script>
+"use strict";
+const D = window.DATOS;
+const C = {s1:'#2a78d6', s2:'#eb6834', s3:'#1baf7a', s4:'#eda100', s5:'#e87ba4', s6:'#008300', s7:'#6250d6',
+  muted:'#b9b8b1', grid:'#e4e3de', axis:'#c9c8c2', ink2:'#52514e', ink3:'#85847e', surface:'#fcfcfb', navy:'#0b2a55'};
+const SEQ = ['#cde2fb','#9ec5f4','#6da7ec','#3987e5','#256abf','#184f95','#0d366b'];
+const NS = 'http://www.w3.org/2000/svg';
+const nf = (v, d=0) => v==null ? '–' : v.toLocaleString('es-AR', {minimumFractionDigits:d, maximumFractionDigits:d});
+const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const mesLab = m => MESES[+m.slice(5,7)-1] + '-' + m.slice(2,4);
+
+// ---------------- helpers SVG ----------------
+function E(tag, at={}, parent){ const n=document.createElementNS(NS,tag); for(const k in at) n.setAttribute(k, at[k]); if(parent) parent.appendChild(n); return n; }
+function T(parent, x, y, txt, at={}){ const t=E('text', {x, y, ...at}, parent); t.textContent=txt; return t; }
+function lin(d0,d1,r0,r1){ const f=v=>r0+(v-d0)/((d1-d0)||1)*(r1-r0); f.inv=p=>d0+(p-r0)/((r1-r0)||1)*(d1-d0); return f; }
+function logS(d0,d1,r0,r1){ const a=Math.log(d0), b=Math.log(d1); const f=v=>r0+(Math.log(v)-a)/(b-a)*(r1-r0); f.inv=p=>Math.exp(a+(p-r0)/(r1-r0)*(b-a)); return f; }
+function ticks(lo, hi, n=5){ const st0=(hi-lo)/n; const mag=10**Math.floor(Math.log10(st0)); const e=st0/mag;
+  const st=(e>=7.5?10:e>=3.5?5:e>=1.5?2:1)*mag; const out=[]; for(let v=Math.ceil(lo/st-1e-9)*st; v<=hi+1e-9; v+=st) out.push(+v.toFixed(10)); return out; }
+function svgIn(host, w, h){ host.innerHTML=''; return E('svg', {viewBox:`0 0 ${w} ${h}`, width:'100%', class:'chart', style:`max-width:${w}px;height:auto;max-height:${h}px`}, host); }
+function pt(svg, ev){ const p=svg.createSVGPoint(); p.x=ev.clientX; p.y=ev.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+const tip = document.getElementById('tip');
+function showTip(ev, html){ tip.innerHTML=html; tip.style.display='block'; const r=tip.getBoundingClientRect();
+  let x=ev.clientX+14, y=ev.clientY+14; if(x+r.width>innerWidth-8) x=ev.clientX-r.width-14; if(y+r.height>innerHeight-8) y=ev.clientY-r.height-14;
+  tip.style.left=x+'px'; tip.style.top=y+'px'; }
+function hideTip(){ tip.style.display='none'; }
+function extent(arrs){ let lo=Infinity, hi=-Infinity; arrs.forEach(a=>a.forEach(v=>{ if(v!=null && isFinite(v)){ lo=Math.min(lo,v); hi=Math.max(hi,v);} })); return [lo,hi]; }
+// barra con el extremo de datos redondeado (r=4) y la base recta
+function barPath(x0, x1, y, h, horiz=true){
+  const r = Math.min(4, Math.abs(x1-x0)/2, h/2);
+  if(horiz){ const s=x1>=x0?1:-1; const xe=x1, xb=x0;
+    return `M${xb},${y} L${xe-s*r},${y} Q${xe},${y} ${xe},${y+r} L${xe},${y+h-r} Q${xe},${y+h} ${xe-s*r},${y+h} L${xb},${y+h} Z`; }
+}
+function colPath(x, w, yBase, yTop){ const s=yTop<=yBase?1:-1; const r=Math.min(4, w/2, Math.abs(yBase-yTop)/2);
+  return `M${x},${yBase} L${x},${yTop+s*r} Q${x},${yTop} ${x+r},${yTop} L${x+w-r},${yTop} Q${x+w},${yTop} ${x+w},${yTop+s*r} L${x+w},${yBase} Z`; }
+function legend(host, items, onToggle){ host.innerHTML=''; items.forEach((it,i)=>{ const s=document.createElement('span');
+  s.innerHTML=`<i class="${it.dot?'dot':''}" style="background:${it.color}"></i>${it.name}`; if(it.off) s.classList.add('off');
+  if(onToggle){ s.onclick=()=>{ it.off=!it.off; s.classList.toggle('off'); onToggle(); }; } host.appendChild(s); }); }
+
+// ---------------- gráfico de líneas ----------------
+function lineChart(host, o){
+  const W=o.w, H=o.h, m={l:o.ml??52, r:o.mr??(o.endLabels?120:16), t:o.mt??(o.events?34:12), b:30};
+  const svg=svgIn(host, W, H); const n=o.labels.length;
+  const vis=o.series.filter(s=>!s.off);
+  let [lo,hi]=o.yDomain||extent(vis.map(s=>s.data)); if(!o.yDomain){ const p=(hi-lo)*0.08||1; lo-=p; hi+=p; if(o.zero!==false && lo<0 && hi>0){} }
+  const x=lin(0, n-1, m.l, W-m.r), y=lin(lo, hi, H-m.b, m.t);
+  (o.bands||[]).forEach(b=>{ const i0=o.labels.indexOf(b.from), i1=o.labels.indexOf(b.to); if(i0<0||i1<0) return;
+    E('rect',{x:x(i0)-4, y:m.t, width:x(i1)-x(i0)+8, height:H-m.b-m.t, fill:b.color||'rgba(42,120,214,.07)'}, svg);
+    T(svg, x(i0)+4, H-m.b-6, b.txt, {class:'ax'}); });
+  ticks(lo,hi,o.nTicks||5).forEach(v=>{ E('line',{x1:m.l, x2:W-m.r, y1:y(v), y2:y(v), stroke:C.grid}, svg);
+    T(svg, m.l-8, y(v)+4, (o.yFmt||nf)(v), {class:'ax','text-anchor':'end'}); });
+  if(o.ref!=null){ E('line',{x1:m.l, x2:W-m.r, y1:y(o.ref), y2:y(o.ref), stroke:C.axis,'stroke-width':1.5}, svg); }
+  o.labels.forEach((l,i)=>{ if(o.xTick ? o.xTick(l,i) : l.endsWith('-01')) {
+      E('line',{x1:x(i),x2:x(i),y1:H-m.b,y2:H-m.b+4,stroke:C.axis},svg);
+      T(svg, x(i), H-m.b+17, o.xLab?o.xLab(l,i):l.slice(0,4), {class:'ax','text-anchor':'middle'}); } });
+  E('line',{x1:m.l,x2:W-m.r,y1:H-m.b,y2:H-m.b,stroke:C.axis},svg);
+  (o.events||[]).forEach((ev,k)=>{ const i=o.labels.indexOf(ev.mes); if(i<0) return;
+    E('line',{x1:x(i),x2:x(i),y1:m.t-4,y2:H-m.b,stroke:'#cfcec8'},svg);
+    T(svg, x(i)+3, (k%2? m.t-6 : m.t-20), ev.txt, {class:'ax'}); });
+  vis.forEach(s=>{ let d='', pen=false; s.data.forEach((v,i)=>{ if(v==null){pen=false;return;} d+=(pen?'L':'M')+x(i).toFixed(1)+','+y(v).toFixed(1); pen=true; });
+    if(s.area){ const pts=s.data.map((v,i)=>v==null?null:[x(i),y(v)]).filter(Boolean);
+      E('path',{d:`M${pts[0][0]},${H-m.b} `+pts.map(p=>`L${p[0]},${p[1]}`).join(' ')+` L${pts.at(-1)[0]},${H-m.b} Z`, fill:s.color, opacity:.10},svg); }
+    E('path',{d, fill:'none', stroke:s.color, 'stroke-width':s.width||2, 'stroke-linejoin':'round','stroke-linecap':'round'}, svg);
+    if(s.dots) s.data.forEach((v,i)=>{ if(v!=null) E('circle',{cx:x(i),cy:y(v),r:4.5,fill:s.color,stroke:C.surface,'stroke-width':2},svg); });
+  });
+  if(o.endLabels){ const ends=vis.map(s=>{ let i=s.data.length-1; while(i>=0&&s.data[i]==null) i--; return {s, i, yy:y(s.data[i])}; }).sort((a,b)=>a.yy-b.yy);
+    for(let k=1;k<ends.length;k++) if(ends[k].yy-ends[k-1].yy<15) ends[k].yy=ends[k-1].yy+15;
+    ends.forEach(e=>{ E('circle',{cx:x(e.i),cy:y(e.s.data[e.i]),r:4,fill:e.s.color,stroke:C.surface,'stroke-width':2},svg);
+      T(svg, x(e.i)+9, e.yy+4, e.s.label||e.s.name, {style:'font-size:12px;fill:#52514e'}); }); }
+  // hover
+  const g=E('g',{style:'pointer-events:none'},svg); const ov=E('rect',{x:m.l,y:m.t,width:W-m.l-m.r,height:H-m.t-m.b,fill:'transparent'},svg);
+  ov.addEventListener('mousemove', ev=>{ const p=pt(svg,ev); const i=Math.max(0,Math.min(n-1,Math.round(x.inv(p.x)))); g.innerHTML='';
+    E('line',{x1:x(i),x2:x(i),y1:m.t,y2:H-m.b,stroke:C.ink3,'stroke-width':1},g);
+    vis.forEach(s=>{ if(s.data[i]!=null) E('circle',{cx:x(i),cy:y(s.data[i]),r:5,fill:s.color,stroke:'#fff','stroke-width':2},g); });
+    const html = o.tip ? o.tip(i) : `<div class="t">${o.labels[i]}</div>`+vis.map(s=>`<div><i style="background:${s.color}"></i>${s.name}: <b>${(o.tipFmt||o.yFmt||nf)(s.data[i])}</b></div>`).join('');
+    showTip(ev, html); });
+  ov.addEventListener('mouseleave', ()=>{ g.innerHTML=''; hideTip(); });
+  return {svg, x, y};
+}
+
+// ---------------- barras horizontales ----------------
+function barH(host, o){
+  const items=o.items, W=o.w, rowH=o.rowH||Math.min(30,(o.h-20)/items.length), H=o.h||items.length*rowH+24;
+  const lw=o.labelW||150, m={l:lw, r:o.mr??56, t:6, b:18};
+  const svg=svgIn(host, W, H);
+  const vals=items.map(d=>d.value); let lo=Math.min(0,...vals), hi=Math.max(0,...vals); if(o.domain){[lo,hi]=o.domain;}
+  const x=lin(lo, hi, m.l, W-m.r), bh=Math.min(20, rowH*0.68);
+  if(lo<0) E('line',{x1:x(0),x2:x(0),y1:m.t,y2:H-m.b,stroke:C.axis},svg);
+  items.forEach((d,i)=>{ const yy=m.t+i*rowH+(rowH-bh)/2;
+    T(svg, lw-10, yy+bh/2+4, d.label, {'text-anchor':'end', style:`font-size:${o.fs||12.5}px;fill:${d.strong?'#0b0b0b':'#52514e'};font-weight:${d.strong?650:400}`});
+    const p=E('path',{d:barPath(x(0), x(d.value), yy, bh), fill:d.color||C.s1}, svg);
+    const val=(o.fmt||nf)(d.value); const xt = d.value>=0 ? x(d.value)+6 : x(0)+6;
+    T(svg, xt, yy+bh/2+4, val, {'text-anchor':'start', style:'font-size:12px;fill:#52514e'});
+    const hit=E('rect',{x:m.l-lw, y:m.t+i*rowH, width:W, height:rowH, fill:'transparent'},svg);
+    hit.addEventListener('mousemove', ev=>{ p.setAttribute('opacity',.8); showTip(ev, d.tip || `<div class="t">${d.label}</div>${val}`); });
+    hit.addEventListener('mouseleave', ()=>{ p.setAttribute('opacity',1); hideTip(); });
+    if(d.onclick) hit.addEventListener('click', d.onclick);
+  });
+  return svg;
+}
+
+// ---------------- columnas (con grupos) ----------------
+function cols(host, o){
+  const W=o.w, H=o.h, m={l:o.ml??58, r:12, t:o.mt??22, b:o.mb??30}; const svg=svgIn(host,W,H);
+  const ns=o.series.length, n=o.labels.length; const all=o.series.flatMap(s=>s.data);
+  let lo=Math.min(0,...all), hi=Math.max(0,...all); if(o.domain) [lo,hi]=o.domain; else { const p=(hi-lo)*0.1; hi+=hi>0?p:0; lo-=lo<0?p:0; }
+  const y=lin(lo,hi,H-m.b,m.t); const band=(W-m.l-m.r)/n; const bw=Math.min(o.bw||24, (band*0.75)/ns - 2);
+  ticks(lo,hi,o.nTicks||5).forEach(v=>{ E('line',{x1:m.l,x2:W-m.r,y1:y(v),y2:y(v),stroke:v===0?C.axis:C.grid},svg); T(svg,m.l-8,y(v)+4,(o.yFmt||nf)(v),{class:'ax','text-anchor':'end'}); });
+  o.labels.forEach((l,i)=>{ const cx=m.l+band*(i+.5); (o.xLabLines?o.xLabLines(l):[l]).forEach((t,k)=>T(svg,cx,H-m.b+16+k*13,t,{class:'ax','text-anchor':'middle'}));
+    o.series.forEach((s,j)=>{ const v=s.data[i]; if(v==null) return; const x0=cx-(ns*bw+(ns-1)*2)/2+j*(bw+2);
+      const col = typeof s.color==='function' ? s.color(i) : s.color;
+      const p=E('path',{d:colPath(x0,bw,y(0),y(v)),fill:col},svg);
+      if(o.valueLabels) T(svg, x0+bw/2, v>=0? y(v)-6 : y(v)+14, (o.vFmt||o.yFmt||nf)(v), {'text-anchor':'middle',style:'font-size:12px;fill:#52514e'});
+      const hit=E('rect',{x:x0-1,y:m.t,width:bw+2,height:H-m.b-m.t,fill:'transparent',style:o.onclick?'cursor:pointer':''},svg);
+      hit.addEventListener('mousemove',ev=>{ p.setAttribute('opacity',.8); showTip(ev, o.tip?o.tip(i,j):`<div class="t">${l}</div><i style="background:${col}"></i>${s.name}: <b>${(o.yFmt||nf)(v)}</b>`); });
+      hit.addEventListener('mouseleave',()=>{ p.setAttribute('opacity',1); hideTip(); });
+      if(o.onclick) hit.addEventListener('click',()=>o.onclick(i,j)); }); });
+  return {svg,y};
+}
+
+// ---------------- dispersión ----------------
+function scatter(host, o){
+  const W=o.w, H=o.h, ax=o.axes!==false, m=ax?{l:58,r:14,t:10,b:38}:{l:4,r:4,t:4,b:4}; const svg=svgIn(host,W,H);
+  const X=(o.logX?logS:lin)(o.xd[0],o.xd[1],m.l,W-m.r), Y=(o.logY?logS:lin)(o.yd[0],o.yd[1],H-m.b,m.t);
+  if(ax){ (o.xt||ticks(o.xd[0],o.xd[1])).forEach(v=>{ E('line',{x1:X(v),x2:X(v),y1:m.t,y2:H-m.b,stroke:C.grid},svg); T(svg,X(v),H-m.b+16,(o.xFmt||nf)(v),{class:'ax','text-anchor':'middle'}); });
+    (o.yt||ticks(o.yd[0],o.yd[1])).forEach(v=>{ E('line',{x1:m.l,x2:W-m.r,y1:Y(v),y2:Y(v),stroke:C.grid},svg); T(svg,m.l-8,Y(v)+4,(o.yFmt||nf)(v),{class:'ax','text-anchor':'end'}); });
+    T(svg,(m.l+W-m.r)/2,H-4,o.xTitle||'',{class:'ttl','text-anchor':'middle'}); const ty=T(svg,14,(m.t+H-m.b)/2,o.yTitle||'',{class:'ttl','text-anchor':'middle'}); ty.setAttribute('transform',`rotate(-90 14 ${(m.t+H-m.b)/2})`); }
+  if(o.diag){ const a=Math.max(o.xd[0],o.yd[0]), b=Math.min(o.xd[1],o.yd[1]); E('line',{x1:X(a),y1:Y(a),x2:X(b),y2:Y(b),stroke:C.ink3,'stroke-width':1.5},svg); }
+  const g=E('g',{},svg); const P=[];
+  o.x.forEach((xv,i)=>{ const yv=o.y[i]; if(xv==null||yv==null||xv<o.xd[0]||xv>o.xd[1]||yv<o.yd[0]||yv>o.yd[1]) return;
+    const cx=X(xv), cy=Y(yv); P.push([cx,cy,i]); E('circle',{cx:cx.toFixed(1),cy:cy.toFixed(1),r:o.r||2.6,fill:o.color(i),opacity:o.op??0.5},g); });
+  const hg=E('g',{style:'pointer-events:none'},svg); const ov=E('rect',{x:0,y:0,width:W,height:H,fill:'transparent'},svg);
+  ov.addEventListener('mousemove',ev=>{ const p=pt(svg,ev); let best=null, bd=144; for(const q of P){ const d=(q[0]-p.x)**2+(q[1]-p.y)**2; if(d<bd){bd=d;best=q;} }
+    hg.innerHTML=''; if(!best){hideTip();return;} E('circle',{cx:best[0],cy:best[1],r:5.5,fill:o.color(best[2]),stroke:'#fff','stroke-width':2},hg); showTip(ev,o.tip(best[2])); });
+  ov.addEventListener('mouseleave',()=>{hg.innerHTML='';hideTip();});
+  return {svg,X,Y};
+}
+
+// ================= gráficos de cada slide =================
+const EV = D.evolucion;
+const R = {};
+
+R['problema'] = ()=> lineChart(document.getElementById('ch-problema'), {w:560, h:390, labels:EV.mes,
+  series:[{name:'$/m² real', data:EV.m2, color:C.s1, area:true}], events:D.eventos.filter(e=>!['2021-01','2019-08'].includes(e.mes)), yFmt:v=>'$'+nf(v),
+  tip:i=>`<div class="t">${mesLab(EV.mes[i])}</div>$/m² real: <b>$${nf(EV.m2[i])}</b><div class="k">${nf(EV.n[i])} avisos</div>`});
+
+R['situacion'] = ()=>{
+  const host=document.getElementById('ch-info'); const W=1160,H=250; const svg=svgIn(host,W,H);
+  const meses=['jul-20','ago-20','sep-20','oct-20','nov-20','dic-20']; const x0=360, w=132;
+  meses.forEach((mm,i)=>{ const xx=x0+i*w; const isM=i===4, fut=i===5;
+    E('rect',{x:xx,y:22,width:w-6,height:32,rx:6,fill:isM?C.navy:(fut?'#fbe9e2':'#e6effb')},svg);
+    T(svg,xx+(w-6)/2,43,mm,{'text-anchor':'middle',style:`font-size:13.5px;font-weight:600;fill:${isM?'#fff':(fut?'#9a3a14':'#163d73')}`}); });
+  T(svg,x0+4*w+(w-6)/2,14,'se publica el aviso',{'text-anchor':'middle',style:'font-size:12px;font-weight:600;fill:#0b2a55'});
+  T(svg,x0+5*w+(w-6)/2,14,'futuro: nunca entra',{'text-anchor':'middle',style:'font-size:12px;font-weight:600;fill:#9a3a14'});
+  const rows=[['Características del aviso','superficie, ambientes, barrio, amenities, moneda',4,4,C.s1],
+    ['Mercado del barrio y de CABA','$/m² mediano, tendencia y oferta de los 3 meses previos',1,3,C.s3],
+    ['Historial del inmueble','precio de publicaciones anteriores del mismo depto.',0,3,C.s7],
+    ['Régimen','¿rige la ley de alquileres? ¿hay ASPO?',4,4,C.s4]];
+  rows.forEach((r,k)=>{ const yy=70+k*44;
+    E('line',{x1:0,x2:W,y1:yy+40,y2:yy+40,stroke:C.grid},svg);
+    T(svg,0,yy+17,r[0],{style:'font-size:14.5px;font-weight:650;fill:#0b0b0b'});
+    T(svg,0,yy+34,r[1],{style:'font-size:12.5px;fill:#52514e'});
+    E('rect',{x:x0+r[2]*w,y:yy+12,width:(r[3]-r[2]+1)*w-6,height:14,rx:7,fill:r[4]},svg); });
+  E('rect',{x:x0+5*w,y:62,width:w-6,height:176,rx:6,fill:'url(#rayas)',stroke:'#e9b8a4'},svg);
+  const defs=E('defs',{},svg); const pat=E('pattern',{id:'rayas',width:8,height:8,patternUnits:'userSpaceOnUse',patternTransform:'rotate(45)'},defs);
+  E('line',{x1:0,y1:0,x2:0,y2:8,stroke:'#f3d3c6','stroke-width':3},pat);
+};
+
+R['dataset'] = ()=>{
+  document.getElementById('v-final').textContent = nf(D.embudo.final);
+  const nom={fuera_de_corte:'Fuera del período / fuente', temporario:'Alquiler temporario', sin_precio:'Sin precio', barrio_desconocido:'Barrio no identificable',
+    duplicado_contenido:'Duplicados de contenido', outlier_precio:'Outliers de precio (0,5–99,5%)', precio_implausible:'Precio implausible (venta cargada como alquiler)'};
+  const items=[{label:'Avisos crudos', value:D.embudo.inicial, color:C.muted, strong:true}]
+    .concat(D.embudo.pasos.map(([p,n])=>({label:'− '+(nom[p]||p), value:n, color:C.s2, tip:`<div class="t">${nom[p]||p}</div>−${nf(n)} avisos (${nf(n/D.embudo.inicial*100,1)}% del crudo)`})))
+    .concat([{label:'Dataset final', value:D.embudo.final, color:C.s1, strong:true}]);
+  items.forEach(d=>{ if(!d.tip) d.tip=`<div class="t">${d.label}</div>${nf(d.value)} avisos`; });
+  barH(document.getElementById('ch-embudo'), {w:560, h:330, items, labelW:270, mr:60, fmt:v=>nf(v)});
+};
+
+const TXT_TIEMPO = {
+  m2:`<div class="card"><h3>−25% real en dos años</h3><p>De ~$810/m² (fines de 2017) a ~$640 (fines de 2019): los alquileres <b>corren detrás de la inflación</b>.</p></div><div class="card"><h3>Rebote con el ASPO</h3><p>Con la oferta desplomada, el precio real sube ~15% y con la ley se estabiliza más alto.</p></div>`,
+  n:`<div class="card"><h3>La oferta colapsa en abril de 2020</h3><p>785 avisos en el peor mes del ASPO. Después se recupera, pero con otra composición de propietarios.</p></div><div class="card"><h3>Implica</h3><p>Las medianas por barrio se vuelven ruidosas: por eso el <b>fallback a comuna o CABA</b> cuando hay &lt;15 avisos.</p></div>`,
+  usd:`<div class="card"><h3>Entre 8% y 13% se publica en dólares</h3><p>Sube cuando el peso se deprecia: es una cobertura del propietario. Es la variable con más ganancia del modelo.</p></div>`,
+  infl12:`<div class="card"><h3>r = ${nf(D.corr_infl,2)}</h3><p>Entre el $/m² real y la inflación interanual: cuando la inflación se acelera, el alquiler real cae porque el nominal ajusta con rezago.</p></div><div class="card"><h3>Hipótesis para el modelo</h3><p>Si el alquiler corre detrás, ¿medir el atraso ayuda a predecir? Se probó (slide 13).</p></div>`,
+  amb:`<div class="card"><h3>Los grandes se recuperaron más</h3><p>Tras el ASPO, los de 4+ ambientes vuelven al nivel de 2018; los monoambientes se quedan ~10% abajo. La demanda se movió hacia más espacio.</p></div><div class="card"><h3>Implica</h3><p>El "contexto" no es uno solo: se agrega el precio reciente por barrio y tamaño.</p></div>`};
+function renderTiempo(k){
+  const host=document.getElementById('ch-tiempo'); const base={w:810, h:470, labels:EV.mes, events:D.eventos, bands:[{from:'2021-01',to:'2021-04',txt:'test'}]};
+  if(k==='amb'){ const cs=[C.s1,C.s2,C.s3,C.s7]; const ser=['1','2','3','4+'].map((a,j)=>({name:a+(a==='1'?' amb.':' amb.'), data:D.indice_amb[a], color:cs[j]}));
+    lineChart(host,{...base, series:ser, endLabels:true, ref:100, yFmt:v=>nf(v), tipFmt:v=>nf(v,1)}); }
+  else { const conf={m2:['$/m² real',EV.m2,v=>'$'+nf(v)], n:['Avisos publicados',EV.n,v=>nf(v)], usd:['% en USD',EV.usd,v=>nf(v)+'%'], infl12:['Inflación interanual',EV.infl12,v=>nf(v)+'%']}[k];
+    lineChart(host,{...base, series:[{name:conf[0], data:conf[1], color:k==='infl12'?C.s2:C.s1, area:k!=='infl12'}], yFmt:conf[2],
+      tip:i=>`<div class="t">${mesLab(EV.mes[i])}</div>${conf[0]}: <b>${conf[2](conf[1][i])}</b><div class="k">fuente: ${EV.fuente[i]}</div>`}); }
+  document.getElementById('txt-tiempo').innerHTML=TXT_TIEMPO[k];
+}
+function seg(id, fn){ const s=document.getElementById(id); s.querySelectorAll('button').forEach(b=>b.onclick=()=>{ s.querySelectorAll('button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); fn(b.dataset.k); }); }
+R['eda-tiempo'] = ()=>{ seg('seg-tiempo', renderTiempo); renderTiempo('m2'); };
+
+R['eda-ubicacion'] = ()=>{
+  const M=D.mapa; const sorted=[...M.m2].sort((a,b)=>a-b); const q=[1,2,3,4,5,6].map(k=>sorted[Math.floor(sorted.length*k/7)]);
+  const bin=v=>{ let k=0; while(k<q.length && v>q[k]) k++; return k; };
+  const lg=document.getElementById('lg-mapa'); lg.innerHTML='<span>$/m² real por aviso (2020–21):</span>'+SEQ.map((c,k)=>`<span><i class="dot" style="background:${c}"></i>${k===0?'< $'+nf(q[0]):k===6?'> $'+nf(q[5]):''}</span>`).join('');
+  const lat0=-34.705, lat1=-34.527, lon0=-58.535, lon1=-58.350; const asp=(lon1-lon0)*Math.cos(34.6*Math.PI/180)/(lat1-lat0);
+  const H=500, W=Math.round(H*asp);
+  scatter(document.getElementById('ch-mapa'), {w:W, h:H, axes:false, x:M.lon, y:M.lat, xd:[lon0,lon1], yd:[lat0,lat1], r:2.4, op:.75,
+    color:i=>SEQ[bin(M.m2[i])], tip:i=>`<div class="t">$${nf(M.m2[i])}/m²</div><div class="k">aviso en pesos de abr-2021</div>`});
+  const B=D.barrios_m2; const show=B.slice(0,10).concat([{gap:true}]).concat(B.slice(-8));
+  const items=show.filter(d=>!d.gap).map(d=>({label:d.barrio, value:d.m2, color:d.barrio==='Puerto Madero'||d.barrio==='La Boca'?C.navy:C.s1,
+    tip:`<div class="t">${d.barrio}</div>$${nf(d.m2)}/m² · ${nf(d.n)} avisos`}));
+  barH(document.getElementById('ch-barrios'), {w:600, h:510, items, labelW:150, fmt:v=>'$'+nf(v)});
+};
+
+R['eda-inmueble'] = ()=>{
+  document.getElementById('v-rho').textContent=nf(D.rho_sup,2);
+  const S=D.sup_precio;
+  scatter(document.getElementById('ch-sup'), {w:560, h:440, x:S.sup, y:S.precio, logX:true, logY:true, xd:[18,400], yd:[8000,500000],
+    xt:[20,30,50,100,200,400], yt:[10000,20000,50000,100000,200000,500000], yFmt:v=>'$'+(v>=1000?nf(v/1000)+'k':nf(v)), xTitle:'Superficie (m², escala log)', yTitle:'Alquiler real (escala log)',
+    color:i=>S.usd[i]?C.s2:C.s1, op:.45, tip:i=>`<div class="t">${nf(S.sup[i])} m²</div>$${nf(S.precio[i])} / mes<div class="k">${S.usd[i]?'publicado en USD':'publicado en pesos'}</div>`});
+  const A=D.amenities;
+  barH(document.getElementById('ch-amen'), {w:560, h:460, labelW:110, items:A.map(a=>({label:a.amenity, value:a.prima, color:a.prima>=20?C.s1:'#86b6ef',
+    tip:`<div class="t">${a.amenity}</div>Prima: <b>${a.prima>0?'+':''}${nf(a.prima,1)}%</b><div class="k">presente en ${nf(a.share,1)}% de los avisos</div>`})), fmt:v=>(v>0?'+':'')+nf(v,1)+'%'});
+};
+
+R['eda-conducta'] = ()=>{
+  const RP=D.republicaciones; document.getElementById('v-share').textContent=nf(RP.share,0)+'%';
+  lineChart(document.getElementById('ch-repub'), {w:780, h:440, ml:60, labels:RP.mes, series:[{name:'Cambio real al re-publicar', data:RP.cambio, color:C.s1, dots:true}],
+    events:[{mes:'2020-03',txt:'ASPO'},{mes:'2020-07',txt:'Ley 27.551'}], ref:0, yFmt:v=>(v>0?'+':'')+nf(v)+'%',
+    tip:i=>`<div class="t">${mesLab(RP.mes[i])}</div>Cambio real mediano: <b>${nf(RP.cambio[i],1)}%</b><div class="k">${nf(RP.n[i])} re-publicaciones</div>`});
+};
+
+R['eda-trampas'] = ()=>{
+  const U=D.usd_prima;
+  lineChart(document.getElementById('ch-usd'), {w:650, h:400, labels:U.mes, series:[{name:'Prima USD / pesos', data:U.prima, color:C.s2}],
+    events:[{mes:'2018-05',txt:'Corrida'},{mes:'2019-10',txt:'Cepo'},{mes:'2020-07',txt:'Ley'}], yFmt:v=>nf(v,1)+'×', ref:1.9,
+    tip:i=>`<div class="t">${mesLab(U.mes[i])}</div>Prima: <b>${nf(U.prima[i],2)}×</b><div class="k">brecha oficial–blue: ${nf(U.brecha[i])}%</div>`});
+};
+
+R['evaluacion'] = ()=>{
+  const host=document.getElementById('ch-folds'); const W=1160,H=300; const svg=svgIn(host,W,H);
+  const meses=[]; for(let y=2018;y<=2021;y++) for(let mm=1;mm<=12;mm++){ const s=`${y}-${String(mm).padStart(2,'0')}`; if(s>='2018-02'&&s<='2021-04') meses.push(s); }
+  const x0=150, x=i=>x0+i*((W-x0-20)/meses.length), cw=(W-x0-20)/meses.length; const idx=s=>meses.indexOf(s);
+  meses.forEach((s,i)=>{ if(s.endsWith('-01')){ E('line',{x1:x(i),x2:x(i),y1:8,y2:H-20,stroke:C.grid},svg); T(svg,x(i)+3,H-6,s.slice(0,4),{class:'ax'}); } });
+  const bar=(row,a,b,col,txt)=>{ const yy=14+row*40; E('rect',{x:x(idx(a)),y:yy,width:x(idx(b))+cw-x(idx(a))-1.5,height:24,rx:4,fill:col},svg);
+    if(txt) T(svg,x(idx(a))+8,yy+16,txt,{style:'font-size:12px;fill:#fff;font-weight:600'}); };
+  T(svg,0,30,'Partición final',{style:'font-size:13px;font-weight:650;fill:#0b0b0b'});
+  bar(0,'2018-02','2020-08',C.s1,'train · 111.529 avisos'); bar(0,'2020-09','2020-12',C.s3,'val'); bar(0,'2021-01','2021-04',C.s2,'test');
+  const F=[['F1','2019-05','2019-08'],['F2','2019-09','2019-12'],['F3','2020-01','2020-04'],['F4','2020-05','2020-08'],['F5','2020-09','2020-12']];
+  const prev=s=>meses[idx(s)-1];
+  F.forEach((f,k)=>{ T(svg,0,30+(k+1)*40+4,`Backtesting ${f[0]}`,{style:'font-size:13px;fill:#52514e'});
+    bar(k+1,'2018-02',prev(f[1]),'#b7d3f6',''); bar(k+1,f[1],f[2],C.navy,'evalúa'); });
+};
+
+R['baseline'] = ()=>{
+  const A=D.ablaciones_fold; const lab=['F1 may–ago 19','F2 sep–dic 19','F3 ene–abr 20','F4 may–ago 20','F5 sep–dic 20'];
+  const ser=[{name:'LightGBM sólo estructural', data:A['solo estructural'].sesgo, color:C.s2},{name:'+ features temporales', data:A['completo (estructural + temporal)'].sesgo, color:C.s1}];
+  legend(document.getElementById('lg-sesgo'), [{name:'Sesgo (%) — sólo estructural', color:C.s2, dot:true},{name:'Sesgo (%) — con mercado reciente', color:C.s1, dot:true}]);
+  cols(document.getElementById('ch-sesgo'), {w:720, h:470, labels:lab, series:ser, bw:34, valueLabels:true, yFmt:v=>(v>0?'+':'')+nf(v)+'%', vFmt:v=>(v>0?'+':'')+nf(v,1)+'%',
+    xLabLines:l=>[l.slice(0,2), l.slice(3)], mb:40,
+    tip:(i,j)=>`<div class="t">${lab[i]}</div><i style="background:${ser[j].color}"></i>${ser[j].name}<br>sesgo <b>${nf(ser[j].data[i],1)}%</b> · MdAPE <b>${nf((j?A['completo (estructural + temporal)']:A['solo estructural']).MdAPE[i],1)}%</b>`});
+};
+
+const PASOS = [
+  {lab:['Heurística','$/m² × sup.'], v:17.80, c:C.muted, t:'<h3>Heurística de mercado</h3><p>Mediana del $/m² del barrio en los 3 meses previos × superficie. Ya es un baseline "temporal", pero ignora todo lo demás del inmueble.</p>'},
+  {lab:['LightGBM','estructural'], v:15.81, c:C.muted, t:'<h3>LightGBM sólo estructural</h3><p>Superficie, ambientes, barrio, amenities, moneda. Mejor que la heurística, pero <b>sesgo de 8%</b> promedio y 19% de error en la peor ventana.</p>'},
+  {lab:['+ features','temporales'], v:12.69, c:C.s1, t:'<h3>+ mercado rezagado, régimen y macro (39 f.)</h3><p>El salto grande: −3,1 pp. El sesgo baja a 2%. Lo que más aporta es la mediana reciente del barrio: sin ella el error sube 1 pp y el sesgo se duplica.</p>'},
+  {lab:['+ historial','del inmueble'], v:12.38, c:C.s1, t:'<h3>+ precio anterior del mismo inmueble</h3><p>Para los re-publicados el error baja de 12,5% a 10,6%. No es leakage: sólo publicaciones anteriores.</p>'},
+  {lab:['Set final','sin macro ni mes'], v:11.95, c:C.navy, t:'<h3>Set C: 38 variables</h3><p>Sacar las macro y el mes del año <b>mejora</b>: casi identifican el período y el modelo sobreajusta a él. Peor ventana: 13,3%.</p>'},
+  {lab:['Tuning','Optuna 40 trials'], v:11.90, c:'#d9d8d2', t:'<h3>Tuning: no adoptado</h3><p>−0,05 pp con el doble de árboles y más hojas. Menor que el ruido entre ventanas: se prioriza el modelo simple.</p>'}];
+R['recorrido'] = ()=>{
+  const nota=document.getElementById('nota-recorrido'); const set=i=>{ nota.innerHTML=PASOS[i].t; };
+  cols(document.getElementById('ch-recorrido'), {w:760, h:480, labels:PASOS.map(p=>p.lab), series:[{name:'MdAPE', data:PASOS.map(p=>p.v), color:i=>PASOS[i].c}],
+    domain:[0,20], bw:64, valueLabels:true, yFmt:v=>nf(v)+'%', vFmt:v=>nf(v,2).replace(/0$/,'')+'%', xLabLines:l=>l, mb:42,
+    tip:i=>`<div class="t">${PASOS[i].lab.join(' ')}</div>MdAPE <b>${nf(PASOS[i].v,2)}%</b>`, onclick:i=>set(i)});
+  set(2);
+};
+
+function renderDesc(k){
+  const host=document.getElementById('ch-desc'), lg=document.getElementById('lg-desc'), txt=document.getElementById('txt-desc');
+  const lab=['F1','F2','F3','F4','F5'];
+  if(k==='fam'){
+    const M=D.modelos_fold; const ser=[['LightGBM',C.s1],['CatBoost',C.s2],['HistGradientBoosting',C.s3],['XGBoost',C.s4],['Ridge',C.s5],['B0 heurística $/m² barrio',C.muted]]
+      .map(([n,c])=>({name:n.replace('B0 ',''), data:M[n].MdAPE, color:c, dots:true}));
+    const draw=()=>lineChart(host,{w:760,h:430,labels:lab,series:ser,xTick:()=>true,xLab:l=>l,yFmt:v=>nf(v)+'%',tipFmt:v=>nf(v,1)+'%',yDomain:[8,46],ml:44});
+    legend(lg, ser.map(s=>({name:s.name,color:s.color,get off(){return s.off;},set off(v){s.off=v;}})), draw); draw();
+    txt.innerHTML=`<div class="card"><h3>Empate entre boostings</h3><p>LightGBM 12,69 · CatBoost 12,72 · HistGB 12,73 · XGBoost 13,17. Se elige LightGBM por velocidad: 1,5 min contra 35 de CatBoost.</p></div><div class="card" style="margin-top:12px"><h3>Ridge colapsa: 44% en F2</h3><p>Cuando aparece la brecha (sep–dic 2019), extrapola linealmente las macro. Hacé click en la leyenda para ocultarlo.</p></div>`;
+  } else {
+    lg.innerHTML='<span><i class="dot" style="background:'+C.s1+'"></i>mejora</span><span><i class="dot" style="background:'+C.s2+'"></i>empeora</span>';
+    let base, items;
+    if(k==='abl'){ base=D.ablaciones.find(a=>a.experimento.startsWith('completo')).MdAPE_prom;
+      items=D.ablaciones.filter(a=>!a.experimento.startsWith('completo')&&a.experimento!=='solo estructural').map(a=>({e:a.experimento,v:a.MdAPE_prom-base,s:a.sesgo_abs_prom,m:a.MdAPE_prom}));
+      txt.innerHTML=`<div class="card"><h3>Contra el modelo completo (${nf(base,2)}%)</h3><p>Sacar el <b>mercado rezagado</b> es lo que más duele. Sacar las <b>macro</b> o el <b>mes del año</b> mejora: por eso no quedaron.</p></div>`; }
+    else { base=D.atraso[0].MdAPE_prom;
+      items=D.atraso.slice(1).map(a=>({e:a.experimento,v:a.MdAPE_prom-base,s:a.sesgo_abs_prom,m:a.MdAPE_prom}));
+      items.push({e:'tuning (mejor trial Optuna)', v:11.899-base, s:null, m:11.899});
+      txt.innerHTML=`<div class="card"><h3>Contra el modelo final (${nf(base,2)}%)</h3><p>Atraso frente a la inflación, inflación acumulada, dólar a 12 meses, tipo de cambio real: <b>ninguno mejora</b> más allá del ruido. El mercado reciente ya contiene esa información.</p></div><div class="card" style="margin-top:12px"><h3>También quedó afuera</h3><p>Completar faltantes con series del IDECBA y las variables que existen en una sola fuente.</p></div>`; }
+    items.sort((a,b)=>a.v-b.v);
+    barH(host,{w:760,h:440,labelW:290,items:items.map(d=>({label:d.e,value:d.v,color:d.v<0?C.s1:C.s2,
+      tip:`<div class="t">${d.e}</div>MdAPE <b>${nf(d.m,2)}%</b> (${d.v>0?'+':''}${nf(d.v,2)} pp)${d.s!=null?`<div class="k">sesgo abs. ${nf(d.s,2)}%</div>`:''}`})),fmt:v=>(v>0?'+':'')+nf(v,2)+' pp'});
+  }
+}
+R['descartes'] = ()=>{ seg('seg-desc', renderDesc); renderDesc('fam'); };
+
+const GRUPOS = {estructurales:['log_sup','sup_faltante','ambientes','publicado_usd','largo_desc_pct','sup_de_texto','ratio_cubierta'], ubicacion:['barrio','comuna','lat','lon','latlon_imputada'],
+  mercado:['mkt_m2_l3','mkt_tend_3m','mkt_rel_caba','caba_m2_l3','caba_tend_3m','oferta_share_barrio','oferta_var_caba'], regimen:['ley_vigente','aspo'], historial:['prev_log_precio','prev_dif_mkt','meses_desde_prev']};
+R['final'] = ()=>{
+  const g={'Moneda (USD)':0,'Superficie y ambientes':0,'Amenities del texto (14)':0,'Ubicación (5)':0,'Mercado rezagado (7)':0,'Historial del inmueble (3)':0,'Régimen: ley, ASPO (2)':0,'Otras del aviso':0};
+  D.importancia.forEach(({feature:f,ganancia:v})=>{ if(f==='publicado_usd') g['Moneda (USD)']+=v; else if(['log_sup','ambientes','sup_faltante','sup_de_texto','ratio_cubierta'].includes(f)) g['Superficie y ambientes']+=v;
+    else if(f.startsWith('txt_')) g['Amenities del texto (14)']+=v; else if(GRUPOS.ubicacion.includes(f)) g['Ubicación (5)']+=v; else if(GRUPOS.mercado.includes(f)) g['Mercado rezagado (7)']+=v;
+    else if(GRUPOS.historial.includes(f)) g['Historial del inmueble (3)']+=v; else if(GRUPOS.regimen.includes(f)) g['Régimen: ley, ASPO (2)']+=v; else g['Otras del aviso']+=v; });
+  barH(document.getElementById('ch-grupos'), {w:560,h:300,labelW:200,items:Object.entries(g).map(([k,v])=>({label:k,value:v,color:k.startsWith('Mercado')||k.startsWith('Historial')||k.startsWith('Régimen')?C.s3:C.s1,
+    tip:`<div class="t">${k}</div>${nf(v,1)}% de la ganancia`})), fmt:v=>nf(v,1)+'%'});
+  const S=D.test_scatter;
+  scatter(document.getElementById('ch-scatter'), {w:560,h:400,x:S.real,y:S.pred,logX:true,logY:true,xd:[8000,400000],yd:[8000,400000],diag:true,
+    xt:[10000,20000,50000,100000,200000],yt:[10000,20000,50000,100000,200000],xFmt:v=>'$'+nf(v/1000)+'k',yFmt:v=>'$'+nf(v/1000)+'k',xTitle:'Alquiler real',yTitle:'Predicho',
+    color:()=>C.s1, op:.35, tip:i=>`<div class="t">Real $${nf(S.real[i])}</div>Predicho $${nf(S.pred[i])}<div class="k">error ${nf((S.pred[i]/S.real[i]-1)*100,1)}%</div>`});
+};
+
+function renderSeg(k){
+  let rows=D.test_segmentos.filter(r=>r.segmento===k);
+  const name=v=> k==='comuna'?'Comuna '+(+v): k==='amb'?(v==='s/d'?'sin dato':v+' amb.'): k==='mes'?mesLab(v): k==='moneda_pub'?(v==='USD'?'Publicado en USD':'Publicado en pesos'): v;
+  if(k==='comuna') rows=rows.filter(r=>r.n>=50).sort((a,b)=>b.MdAPE-a.MdAPE);
+  barH(document.getElementById('ch-seg'), {w:650,h:k==='comuna'?470:Math.max(150,rows.length*52),rowH:k==='comuna'?32:50,labelW:150,
+    items:rows.map(r=>({label:name(r.valor),value:r.MdAPE,color:r.MdAPE>16?C.s2:C.s1,tip:`<div class="t">${name(r.valor)}</div>MdAPE <b>${nf(r.MdAPE,1)}%</b><br>sesgo <b>${r.sesgo>0?'+':''}${nf(r.sesgo,1)}%</b><div class="k">${nf(r.n)} avisos</div>`})),
+    fmt:v=>nf(v,1)+'%', domain:[0,24]});
+  const t={amb:'Mejor en monoambientes (10,5%); los de 4+ ambientes duplican el error (19,4%): pocos casos y muy heterogéneos.',
+    moneda_pub:'El punto débil: los avisos en USD tienen 20,9% de error y <b>+12% de sesgo</b>. La brecha bajó en 2021 y el modelo no tiene variables cambiarias.',
+    inmueble:'Los re-publicados se tasan con 10,4%: conocer el precio anterior del mismo inmueble es la mejor pista.',
+    mes:'Estable entre meses (12,4–13,8%). El sesgo pasa de +4% en enero a −1% en abril: el modelo se va "poniendo al día".',
+    comuna:'Comunas 1, 2 y 14 (centro, Recoleta, Palermo) son las más difíciles: más avisos en USD y mayor dispersión de calidad.'}[k];
+  document.getElementById('txt-err').innerHTML=t;
+}
+R['errores'] = ()=>{
+  seg('seg-err', renderSeg); renderSeg('amb');
+  const Hh=D.test_error_hist; const labs=Hh.map((_,i)=>-60+i*5);
+  cols(document.getElementById('ch-hist'), {w:520,h:300,labels:labs,series:[{name:'avisos',data:Hh,color:i=>Math.abs(labs[i]+2.5)<20?C.s1:'#9ec5f4'}],bw:16,
+    xLabLines:l=>[l%20===0?(l>0?'+':l<0?'−':'')+Math.abs(l)+'%':''], tip:i=>`<div class="t">${labs[i]>0?'+':''}${labs[i]}% a ${labs[i]+5>0?'+':''}${labs[i]+5}%${i===Hh.length-1?' o más':''}${i===0?' o menos':''}</div>${nf(Hh[i])} avisos`});
+};
+
+R['honesto'] = ()=>{
+  const nm={'B0 heurística $/m² barrio':'Heurística $/m² barrio','Ridge estructural + temporal':'Ridge estructural + temporal','LightGBM sólo estructural':'LightGBM sólo estructural',
+    'LightGBM estructural + temporal (39 f.)':'LightGBM + temporales (39 f.)','Modelo final (38 f.)':'Modelo final (38 f.)'};
+  const it=D.test_baselines.map(b=>({label:nm[b.modelo]||b.modelo,value:b.MdAPE,strong:b.modelo.startsWith('Modelo final'),color:b.modelo.startsWith('Modelo final')?C.navy:b.modelo.includes('sólo estructural')?C.s2:C.muted,
+    tip:`<div class="t">${nm[b.modelo]||b.modelo}</div>MdAPE <b>${nf(b.MdAPE,1)}%</b> · MAPE ${nf(b.MAPE,1)}%<br>sesgo <b>${b.sesgo>0?'+':''}${nf(b.sesgo,1)}%</b>`})).sort((a,b)=>b.value-a.value);
+  barH(document.getElementById('ch-test-base'), {w:680,h:330,rowH:60,labelW:220,items:it,fmt:v=>nf(v,1)+'%',domain:[0,20],fs:13.5});
+};
+
+R['tasador'] = ()=>{
+  const TZ=D.tasador; const sel=document.getElementById('t-barrio');
+  Object.keys(TZ.barrios).sort((a,b)=>a.localeCompare(b,'es')).forEach(b=>{ const o=document.createElement('option'); o.value=b; o.textContent=b; if(b==='Palermo') o.selected=true; sel.appendChild(o); });
+  const am=document.getElementById('t-amen'); Object.keys(TZ.amenities).forEach(a=>{ const l=document.createElement('label'); l.innerHTML=`<input type="checkbox" value="${a}">${a}`; am.appendChild(l); });
+  let amb='2', mon='0';
+  const calc=()=>{ const sup=+document.getElementById('t-sup').value; document.getElementById('t-sup-v').textContent=sup;
+    let z=TZ.intercepto+TZ.log_sup*Math.log(sup)+(TZ.barrios[sel.value]||0)+(amb==='1'?0:TZ.amb[amb])+(mon==='1'?TZ.usd:0);
+    am.querySelectorAll('input:checked').forEach(c=>z+=TZ.amenities[c.value]);
+    const p=Math.exp(z), e=TZ.mdape_test/100, rd=v=>Math.round(v/500)*500;
+    document.getElementById('t-precio').textContent='$'+nf(rd(p));
+    document.getElementById('t-rango').innerHTML=`La mitad de las tasaciones cae dentro de <b>$${nf(rd(p*(1-e)))} – $${nf(rd(p*(1+e)))}</b>`;
+    document.getElementById('t-m2').textContent=`$${nf(p/sup)} por m²`; };
+  seg('t-amb', k=>{amb=k;calc();}); seg('t-mon', k=>{mon=k;calc();});
+  sel.onchange=calc; document.getElementById('t-sup').oninput=calc; am.onchange=calc;
+  document.getElementById('t-nota').innerHTML=`Versión simplificada para el navegador: regresión log-lineal (barrio, superficie, ambientes, amenities, moneda) con ${nf(TZ.n_train)} avisos de sep–dic 2020. MdAPE en test: ${nf(TZ.mdape_test,1)}% (el modelo final: 13,1%). No incluye el mercado rezagado ni el historial del inmueble.`;
+  calc();
+};
+
+R['a2'] = ()=>{
+  const A=D.ablaciones_fold; const ks=['solo estructural','sin mercado rezagado','completo (estructural + temporal)','sin macro','+ historial del inmueble','+ historial + otras candidatas'];
+  const cs=[C.s2,C.s4,C.s1,C.s3,C.s7,C.s5]; const ser=ks.map((k,j)=>({name:k,data:A[k].MdAPE,color:cs[j],dots:true}));
+  const host=document.getElementById('ch-a2'); const lab=['F1 may–ago 19','F2 sep–dic 19','F3 ene–abr 20','F4 may–ago 20','F5 sep–dic 20'];
+  const draw=()=>lineChart(host,{w:1160,h:480,labels:lab,series:ser,xTick:()=>true,xLab:l=>l,yFmt:v=>nf(v)+'%',tipFmt:v=>nf(v,2)+'%'});
+  legend(document.getElementById('lg-a2'), ser.map(s=>({name:s.name,color:s.color,get off(){return s.off;},set off(v){s.off=v;}})), draw); draw();
+};
+R['a3'] = ()=>{
+  const tr=D.tuning;
+  scatter(document.getElementById('ch-a3'), {w:740,h:470,x:tr.map(t=>t.params_n_estimators),y:tr.map(t=>t.value),xd:[0,2100],yd:[11.8,12.7],xTitle:'Número de árboles',yTitle:'MdAPE promedio (%)',
+    yFmt:v=>nf(v,1), r:6, op:.85, color:i=>i===0?C.s2:C.s1,
+    tip:i=>`<div class="t">Trial ${tr[i].number}${i===0?' (default)':''}</div>MdAPE <b>${nf(tr[i].value,3)}%</b><div class="k">${tr[i].params_n_estimators} árboles · ${tr[i].params_num_leaves} hojas · lr ${nf(tr[i].params_learning_rate,3)} · ${tr[i].params_objective}</div>`});
+};
+R['a4'] = ()=>{
+  document.getElementById('tb-a4').innerHTML='<tr><th>Experimento</th><th>MdAPE</th><th>Peor ventana</th><th>Sesgo abs.</th></tr>'+
+    D.atraso.map((a,i)=>`<tr class="${i===0?'hl':''}"><td>${a.experimento}</td><td class="n">${nf(a.MdAPE_prom,2)}%</td><td class="n">${nf(a.MdAPE_peor,2)}%</td><td class="n">${nf(a.sesgo_abs_prom,2)}%</td></tr>`).join('');
+};
+R['a5'] = ()=>{
+  const J=JSON.parse(D.fc_periodo); // {columns:[[periodo,h]...], index, data}
+  const draw=per=>{ const modelos=[['Ingenuo (último mes)',C.muted],['LightGBM | serie propia',C.s1],['LightGBM | serie + régimen + inflación',C.s3],['Combinación (ingenuo + LightGBM inflación)',C.s7]];
+    const hs=['1','3','6']; const ser=modelos.map(([mname,c])=>{ const r=J.data.findIndex(row=>row[0]===mname); return {name:mname.replace('LightGBM | ','LightGBM: '), color:c,
+      data:hs.map(h=>{ const ci=J.columns.findIndex(cc=>cc[0]===per&&String(cc[1])===h); return J.data[r][ci]; })}; });
+    legend(document.getElementById('lg-fc'), ser.map(s=>({name:s.name,color:s.color,dot:true})));
+    cols(document.getElementById('ch-fc'), {w:700,h:400,labels:['h = 1 mes','h = 3 meses','h = 6 meses'],series:ser,bw:28,domain:[0,20],yFmt:v=>nf(v)+'%',
+      tip:(i,j)=>`<div class="t">${per} · ${['h = 1','h = 3','h = 6'][i]}</div><i style="background:${ser[j].color}"></i>${ser[j].name}: MAE <b>${nf(ser[j].data[i],2)}%</b>`}); };
+  seg('seg-fc', draw); draw('antes del ASPO');
+};
+
+// ================= navegación =================
+const slides=[...document.querySelectorAll('.slide')]; const nMain=slides.filter(s=>!s.dataset.anexo).length; const done=new Set(); let cur=0; let t0=null;
+function fit(){ const s=Math.min(innerWidth/1280, innerHeight/720); document.getElementById('stage').style.transform=`translate(-50%,-50%) scale(${s})`; }
+function foot(s,i){ if(s.classList.contains('cover')||s.classList.contains('section')) return; const f=document.createElement('div'); f.className='foot';
+  f.innerHTML=`<span>Nowcasting de alquileres en CABA · Análisis Predictivo</span><span>${s.dataset.anexo?'Anexo':(i+1)+' / '+nMain}</span>`; s.appendChild(f); }
+slides.forEach(foot);
+function go(i){ cur=Math.max(0,Math.min(slides.length-1,i)); slides.forEach((s,k)=>s.classList.toggle('on',k===cur)); hideTip();
+  const id=slides[cur].dataset.id; if(R[id] && !done.has(id)){ done.add(id); try{ R[id](); }catch(e){ console.error(id,e); } }
+  history.replaceState(null,'','#'+(cur+1)); document.getElementById('bar').style.width=((cur+1)/slides.length*100)+'%';
+  document.getElementById('cnt').textContent = slides[cur].dataset.anexo ? 'Anexo' : `${cur+1} / ${nMain}`; renderNotes(); }
+function renderNotes(){ const N=window.NOTAS, s=slides[cur]; document.getElementById('notes-t').textContent=s.dataset.t;
+  document.getElementById('notes-b').innerHTML = N ? (N[s.dataset.id]||'<i>Sin notas para esta slide.</i>') : '<i>No se encontró notas_orador.js (las notas quedan sólo en la copia local).</i>'; }
+document.addEventListener('keydown',e=>{ if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT') { if(e.key!=='Escape') return; }
+  const k=e.key; if(['ArrowRight','PageDown',' '].includes(k)){ e.preventDefault(); go(cur+1); } else if(['ArrowLeft','PageUp'].includes(k)){ e.preventDefault(); go(cur-1); }
+  else if(k==='Home') go(0); else if(k==='End') go(nMain-1);
+  else if(k==='n'||k==='N'){ const n=document.getElementById('notes'); n.style.display=n.style.display==='block'?'none':'block'; if(!t0) t0=Date.now(); }
+  else if(k==='i'||k==='I'||k==='Escape'){ const x=document.getElementById('index'); x.style.display=(x.style.display==='block'||k==='Escape')?'none':'block'; }
+  else if(k==='f'||k==='F'){ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen(); } });
+document.getElementById('prev').onclick=()=>go(cur-1); document.getElementById('next').onclick=()=>go(cur+1);
+const il=document.getElementById('index-l'); slides.forEach((s,i)=>{ const li=document.createElement('li'); li.textContent=(s.dataset.anexo?'Anexo · ':(i+1)+'. ')+s.dataset.t; li.onclick=()=>{ document.getElementById('index').style.display='none'; go(i); }; il.appendChild(li); });
+setInterval(()=>{ if(!t0) return; const s=Math.floor((Date.now()-t0)/1000); document.getElementById('timer').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); },1000);
+addEventListener('resize',fit); addEventListener('hashchange',()=>{ const i=(parseInt(location.hash.slice(1))||1)-1; if(i!==cur) go(i); }); fit(); go((parseInt(location.hash.slice(1))||1)-1);
+</script>
+</body>
+</html>

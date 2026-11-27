@@ -29,7 +29,7 @@ las features temporales bajan el error de 15.8% a 12.7% y el sesgo de 8% a 2% re
 | [Bluelytics](https://api.bluelytics.com.ar/v2/evolution.json) | diario | Dólar oficial y blue |
 | [INDEC vía datos.gob.ar](https://datos.gob.ar/) (serie `148.3_INIVELNAL_DICI_M_26`) | mensual | IPC nacional |
 
-Dataset final: **142.740 avisos** (133.773 desde feb-2018 para el modelado), 48 barrios y 15 comunas.
+Dataset final: **141.929 avisos** (133.773 desde feb-2018 para el modelado), 48 barrios y 15 comunas.
 Variable respuesta: `log(alquiler en pesos constantes de abr-2021)`. Detalle de cada columna en
 [docs/diccionario_variables.md](docs/diccionario_variables.md).
 
@@ -77,6 +77,7 @@ src/
   modelado.py             utilidades compartidas (folds, modelos, métricas)
 notebooks/01_eda.ipynb    análisis exploratorio
 forecasting/              experimento aparte: pronóstico del alquiler por barrio a 1, 3 y 6 meses (ver su README)
+presentacion/             presentación interactiva (abrir index.html; flechas para navegar, I = índice)
 docs/                     diccionario de variables (.md y .csv)
 reports/                  resultados (CSV) y figuras
 models/                   modelo final serializado

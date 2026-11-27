@@ -23,3 +23,10 @@ forecasting/data/
 
 # Material de la cátedra
 Consignas Examenes*.docx
+
+# Material local de la presentación (no se sube)
+docs/estructura_presentacion.md
+presentacion/notas_orador.js
+
+# Configuración local de Claude
+.claude/
