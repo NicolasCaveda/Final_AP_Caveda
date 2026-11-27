@@ -1,0 +1,9 @@
+periodo,ASPO y después,ASPO y después,ASPO y después,antes del ASPO,antes del ASPO,antes del ASPO
+h,1,3,6,1,3,6
+modelo,,,,,,
+Combinación (ingenuo + LightGBM inflación),5.31,8.32,14.2,3.61,3.74,4.27
+Ingenuo (media 3 meses),6.13,8.96,11.92,3.87,5.18,7.76
+Ingenuo (último mes),5.53,8.23,12.04,4.26,4.82,7.09
+LightGBM | serie + régimen + inflación,5.55,8.95,17.12,3.48,3.6,4.14
+LightGBM | serie propia,5.39,9.28,17.68,3.49,3.56,4.09
+Ridge parsimonioso (inflación + atraso),5.54,10.08,17.62,3.41,4.57,19.88

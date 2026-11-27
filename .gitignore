@@ -1,0 +1,25 @@
+# Datos (se descargan con src/00_descargar_datos.py y se regeneran con src/01-03)
+data/raw/
+data/processed/
+
+# Python / Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+catboost_info/
+
+# Credenciales
+kaggle.json
+.env
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*
+
+# Panel del forecasting (se regenera con forecasting/01_panel.py)
+forecasting/data/
+
+# Material de la cátedra
+Consignas Examenes*.docx
